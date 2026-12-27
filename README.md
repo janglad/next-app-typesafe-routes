@@ -80,3 +80,36 @@ const [query, setQuery] = routes.useLayoutQuery("/(auth)");
 const selectedLayoutSegment = routes.useSelectedLayoutSegment("/(auth)");
 // "sign-in" | "sign-up"
 ```
+
+## Static data
+
+Attach static metadata to a route with `staticData`. Like `query`, it is inherited by children; a child overrides individual keys (setting a key to `undefined` keeps the value of the parent).
+
+```tsx
+type Privacy = { private: boolean; reason?: string };
+
+const routes = new Routes(
+  page("", {
+    children: [
+      group("(account)", {
+        // Inferred as literals, use `as` to widen the type
+        staticData: { private: true } as Privacy,
+        children: [
+          page("billing"), // inherits private: true
+          page("help", { staticData: { private: false } as Privacy }),
+          page("orders", {
+            // Pass both keys to control what is inherited (`layout` and `page` are reserved)
+            staticData: {
+              layout: {}, // /orders and all children
+              page: { title: "Orders" }, // only /orders
+            },
+            children: [page("[orderId]")],
+          }),
+        ],
+      }),
+    ],
+  })
+);
+
+routes.getStaticData("/(account)/billing"); // Privacy
+```

@@ -28,12 +28,22 @@ export interface QueryParams<
   readonly page: Page;
 }
 
+/** Static data of a single route: `layout` is inherited by its children, `page` is not. */
+export interface StaticDataParts<
+  Layout extends object = {},
+  Page extends object = {}
+> {
+  readonly layout: Layout;
+  readonly page: Page;
+}
+
 export type RouteType = "page" | "layout" | "group";
 export interface RouteBase {
   readonly type: RouteType;
   readonly path: string;
   readonly params: AnyParamSchema | undefined;
   readonly query: QueryParams | undefined;
+  readonly staticData: StaticDataParts;
   readonly children: readonly RouteBase[] | undefined;
   readonly ["~paramSchemaMap"]: Record<string, AnyParamSchema | undefined>;
 }
@@ -85,17 +95,45 @@ const makeQueryParams = <
   } as any;
 };
 
+/** `layout` and `page` are reserved to split static data, see {@link StaticDataParts}. */
+type StaticDataInput =
+  | undefined
+  // `object` as the default `{}` also accepts primitives
+  | StaticDataParts<object, object>
+  | (object & { readonly layout?: never; readonly page?: never });
+
+type MakeStaticDataReturn<T, Type extends RouteType> = [T] extends [object]
+  ? T extends StaticDataParts<infer Layout, infer Page>
+    ? StaticDataParts<Layout, Page>
+    : StaticDataParts<T, Type extends "page" ? T : {}>
+  : StaticDataParts;
+
+const makeStaticData = (
+  data: StaticDataInput,
+  type: RouteType
+): any => {
+  if (data === undefined) {
+    return { layout: {}, page: {} };
+  }
+  if ("layout" in data && "page" in data) {
+    return data;
+  }
+  return { layout: data, page: type === "page" ? data : {} };
+};
+
 export interface Page<
   in out Pathname extends string,
   in out ParamSchema extends GetParamsSchema<Pathname>,
   in out QueryParamSchema extends QueryParams | undefined,
-  in out Children extends readonly RouteBase[] | undefined
+  in out Children extends readonly RouteBase[] | undefined,
+  in out StaticData extends StaticDataParts = StaticDataParts
 > extends RouteBase {
   readonly type: "page";
   readonly path: Pathname;
   readonly params: ParamSchema;
   readonly children: Children;
   readonly query: QueryParamSchema;
+  readonly staticData: StaticData;
   readonly ["~paramSchemaMap"]: ParamSchemaMap<Pathname, ParamSchema>;
 }
 
@@ -106,22 +144,26 @@ export const page = <
     | QueryParams
     | QueryParamParserMap<any>
     | undefined = undefined,
-  const Children extends readonly RouteBase[] | undefined = undefined
+  const Children extends readonly RouteBase[] | undefined = undefined,
+  const StaticData extends StaticDataInput = undefined
 >(
   path: Pathname,
   config: {
     readonly params?: ParamsSchema;
     readonly children?: Children;
     readonly query?: QueryParamsSchema;
+    readonly staticData?: StaticData;
   } = {}
 ): Page<
   Pathname,
   ParamsSchema,
   MakeQueryParamsReturn<QueryParamsSchema, "page">,
-  undefined extends Children ? undefined : Children
+  undefined extends Children ? undefined : Children,
+  MakeStaticDataReturn<StaticData, "page">
 > => ({
   type: "page",
   path: path,
+  staticData: makeStaticData(config.staticData, "page"),
   params: config.params as ParamsSchema,
   children: config.children as any,
   query: (config.query
@@ -137,13 +179,15 @@ export interface Layout<
   in out Pathname extends string,
   in out ParamsSchema extends GetParamsSchema<Pathname>,
   in out QueryParamsSchema extends QueryParams | undefined,
-  in out Children extends readonly RouteBase[]
+  in out Children extends readonly RouteBase[],
+  in out StaticData extends StaticDataParts = StaticDataParts
 > extends RouteBase {
   readonly type: "layout";
   readonly path: Pathname;
   readonly params: ParamsSchema;
   readonly children: Children;
   readonly query: QueryParamsSchema;
+  readonly staticData: StaticData;
   readonly ["~paramSchemaMap"]: ParamSchemaMap<Pathname, ParamsSchema>;
 }
 export const layout = <
@@ -153,13 +197,15 @@ export const layout = <
     | QueryParams
     | QueryParamParserMap<any>
     | undefined = undefined,
-  const Children extends readonly RouteBase[] = []
+  const Children extends readonly RouteBase[] = [],
+  const StaticData extends StaticDataInput = undefined
 >(
   path: Pathname,
   config: {
     readonly params?: ParamsSchema;
     readonly children: Children;
     readonly query?: QueryParamsSchema;
+    readonly staticData?: StaticData;
   }
 ): Layout<
   Pathname,
@@ -167,10 +213,12 @@ export const layout = <
   undefined extends QueryParamsSchema
     ? undefined
     : MakeQueryParamsReturn<QueryParamsSchema, "layout">,
-  Children
+  Children,
+  MakeStaticDataReturn<StaticData, "layout">
 > => ({
   type: "layout",
   path: path,
+  staticData: makeStaticData(config.staticData, "layout"),
   params: config.params as ParamsSchema,
   children: (config.children ?? []) as Children,
   query: (config.query === undefined
@@ -182,12 +230,14 @@ export const layout = <
 export interface Group<
   in out Pathname extends `(${string})`,
   in out Children extends readonly RouteBase[],
-  in out QueryParamsSchema extends QueryParams
+  in out QueryParamsSchema extends QueryParams,
+  in out StaticData extends StaticDataParts = StaticDataParts
 > extends RouteBase {
   readonly type: "group";
   readonly path: Pathname;
   readonly children: Children;
   readonly query: QueryParamsSchema;
+  readonly staticData: StaticData;
   readonly params: undefined;
   readonly ["~paramSchemaMap"]: {};
 }
@@ -198,20 +248,24 @@ export const group = <
   const QueryParamsSchema extends QueryParams | QueryParamParserMap<any> = {
     layout: Record<string, never>;
     page: Record<string, never>;
-  }
+  },
+  const StaticData extends StaticDataInput = undefined
 >(
   path: Pathname,
   config: {
     readonly children: Children;
     readonly query?: QueryParamsSchema;
+    readonly staticData?: StaticData;
   }
 ): Group<
   Pathname,
   Children,
-  MakeQueryParamsReturn<QueryParamsSchema, "group">
+  MakeQueryParamsReturn<QueryParamsSchema, "group">,
+  MakeStaticDataReturn<StaticData, "group">
 > => ({
   type: "group",
   path: path,
+  staticData: makeStaticData(config.staticData, "group"),
   children: (config.children ?? []) as Children,
   query: (config.query
     ? makeQueryParams(config.query, "group")
@@ -363,6 +417,66 @@ type _GetRouteSchema<
         >;
       };
     }
+  : never;
+
+/**
+ * Shallow merge where the child wins. An optional key on the child may not be
+ * set, in which case the parent's value is kept, so its type is a union of both.
+ */
+type MergeStaticData<Parent, Child> = Child extends unknown // Distribute over unions
+  ? Parent extends unknown
+    ? _MergeStaticData<Parent, Child>
+    : never
+  : never;
+
+type _MergeStaticData<Parent, Child> = keyof Child extends never
+  ? Parent
+  : keyof Parent extends never
+  ? Child
+  : Prettify<
+      {
+        // Always set by the parent, so never undefined on the child
+        [K in keyof Parent as K extends keyof Child
+          ? undefined extends Parent[K]
+            ? never
+            : K
+          : K]: K extends keyof Child
+          ? undefined extends Child[K]
+            ? Exclude<Child[K], undefined> | Parent[K]
+            : Child[K]
+          : Parent[K];
+      } & {
+        [K in keyof Child as K extends keyof Parent
+          ? undefined extends Parent[K]
+            ? K
+            : never
+          : K]: undefined extends Child[K]
+          ? Child[K] | (K extends keyof Parent ? Parent[K] : never)
+          : Child[K];
+      }
+    >;
+
+/** Static data of the route at `Path`, including what it inherits. */
+export type GetStaticData<
+  Path extends string,
+  RootRoute extends RouteBase
+> = _GetStaticData<ClearTrailingSlash<Path>, [RootRoute]>;
+
+type _GetStaticData<
+  Path extends string,
+  Routes extends readonly RouteBase[],
+  Inherited = {}
+> = Path extends `${infer First}/${infer Rest}`
+  ? GetMatchingRoute<First, Routes> extends {
+      children: infer Children extends readonly RouteBase[];
+      staticData: { layout: infer Layout };
+    }
+    ? _GetStaticData<Rest, Children, MergeStaticData<Inherited, Layout>>
+    : never
+  : GetMatchingRoute<Path, Routes> extends {
+      staticData: { layout: infer Layout; page: infer Page };
+    }
+  ? MergeStaticData<MergeStaticData<Inherited, Layout>, Page>
   : never;
 
 export type RouteAtPath<
@@ -563,6 +677,7 @@ export type GetRouteSchemaReturn<
       readonly data: {
         readonly schema: GetRouteSchema<Path, RootRoute>;
         readonly matchedType: RouteType;
+        readonly staticData: object;
       };
       readonly error?: undefined;
     }
@@ -571,6 +686,15 @@ export type GetRouteSchemaReturn<
       readonly data?: undefined;
       readonly error: RoutingNoMatchingRouteError;
     };
+
+const assignDefined = (
+  target: Record<string, unknown>,
+  source: object
+): void => {
+  for (const [key, value] of Object.entries(source)) {
+    if (value !== undefined) target[key] = value;
+  }
+};
 
 export abstract class Routes<
   const in out RootRoute extends RouteBase & {
@@ -747,6 +871,7 @@ export abstract class Routes<
         page: {} as Record<string, Parser<any>>,
       },
     };
+    const staticData: Record<string, unknown> = {};
     let pathSegments = path.split("/");
 
     if (path.endsWith("/")) {
@@ -793,6 +918,11 @@ export abstract class Routes<
         }
       }
 
+      assignDefined(staticData, currentRoute.staticData.layout);
+      if (pathSegments.length === 0) {
+        assignDefined(staticData, currentRoute.staticData.page);
+      }
+
       if (currentRoute.query !== undefined) {
         // Merge in params of all layouts above this route for both pages and layouts
         for (const key of Object.keys(currentRoute.query.layout)) {
@@ -822,12 +952,28 @@ export abstract class Routes<
       data: {
         schema: res as GetRouteSchema<Path, RootRoute>,
         matchedType: matchedType,
+        // Shared between calls through the cache
+        staticData: Object.freeze(staticData),
       },
     };
 
     this["~getRouteSchemaCache"].set(path, returnValue as any);
 
     return returnValue as any;
+  }
+
+  /**
+   * Static data of a route, including what it inherits from its parents.
+   * Throws a {@link RoutingNoMatchingRouteError} if the route is not found.
+   */
+  getStaticData<const Path extends string>(
+    path: LazyAllPaths<[RootRoute], Path> & string
+  ): GetStaticData<Path, RootRoute> {
+    const res = this["~getRouteSchema"](path as string);
+    if (res.ok === false) {
+      throw res.error;
+    }
+    return res.data.staticData as GetStaticData<Path, RootRoute>;
   }
 
   /**
