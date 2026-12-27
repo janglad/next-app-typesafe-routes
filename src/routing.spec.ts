@@ -1,11 +1,12 @@
 import { parseAsString } from "nuqs";
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import z from "zod";
 import {
   group,
   layout,
   page,
   Routes,
+  RoutingInternalDefectError,
   RoutingNoMatchingRouteError,
   type RoutingNoMatchingRouteErrorType,
 } from "./router/server.js";
@@ -438,6 +439,338 @@ const emptyLayoutProps = {
   params: Promise.resolve({}),
   children: undefined,
 };
+
+interface Privacy {
+  private: boolean;
+  reason?: string;
+}
+
+const staticDataRouter = new Routes(
+  page("", {
+    staticData: { layout: {}, page: { title: "Home" } },
+    children: [
+      page("about"),
+      group("(account)", {
+        staticData: { private: true, reason: "account" } as Privacy,
+        children: [
+          page("billing"),
+          page("help", { staticData: { private: false } as Privacy }),
+          page("orders", {
+            staticData: { layout: { section: "orders" }, page: { title: 1 } },
+            children: [
+              page("new"),
+              page("[orderId]", { children: [page("tracking")] }),
+            ],
+          }),
+        ],
+      }),
+      layout("docs", {
+        staticData: { section: "docs" },
+        children: [page("[...slug]"), page("intro")],
+      }),
+      layout("shop", { children: [page("[[...filters]]")] }),
+      layout("only-layout", { children: [page("child")] }),
+    ],
+  })
+);
+
+describe("getStaticData", () => {
+  it("Should inherit from parents", () => {
+    const data = staticDataRouter.getStaticData("/(account)/billing");
+    expect(data).toEqual({ private: true, reason: "account" });
+    expectTypeOf(data).toEqualTypeOf<Privacy>();
+  });
+
+  it("Should let children override individual keys", () => {
+    const data = staticDataRouter.getStaticData("/(account)/help");
+    expect(data).toEqual({ private: false, reason: "account" });
+    expectTypeOf(data.private).toEqualTypeOf<boolean>();
+    expectTypeOf(data.reason).toEqualTypeOf<string | undefined>();
+  });
+
+  it("Should replace the type of an overridden key", () => {
+    const routes = new Routes(
+      page("", {
+        staticData: { flag: true },
+        children: [page("a", { staticData: { flag: false } })],
+      })
+    );
+    const data = routes.getStaticData("/a");
+    expect(data.flag).toBe(false);
+    expectTypeOf(data.flag).toEqualTypeOf<false>();
+  });
+
+  it("Should merge optional keys up to the nearest required one", () => {
+    const routes = new Routes(
+      page("", {
+        staticData: { key: "a" } as { key: "a" },
+        children: [
+          page("b", {
+            staticData: {} as { key?: "b" },
+            children: [
+              page("c", {
+                staticData: { key: "c" } as { key: "c" },
+                children: [page("d", { staticData: {} as { key?: "d" } })],
+              }),
+            ],
+          }),
+          page("e", { staticData: {} as { other?: "e" } }),
+        ],
+      })
+    );
+    const b = routes.getStaticData("/b");
+    expect(b).toEqual({ key: "a" });
+    expectTypeOf(b).toEqualTypeOf<{ key: "a" | "b" }>();
+
+    const c = routes.getStaticData("/b/c");
+    expect(c).toEqual({ key: "c" });
+    expectTypeOf(c).toEqualTypeOf<{ key: "c" }>();
+
+    const d = routes.getStaticData("/b/c/d");
+    expect(d).toEqual({ key: "c" });
+    expectTypeOf(d).toEqualTypeOf<{ key: "c" | "d" }>();
+
+    // Not set by any parent, so still optional
+    const e = routes.getStaticData("/e");
+    expect(e).toEqual({ key: "a" });
+    expectTypeOf(e).toEqualTypeOf<{ key: "a"; other?: "e" }>();
+  });
+
+  it("Should keep keys optional if no parent guarantees them", () => {
+    const routes = new Routes(
+      page("", {
+        staticData: {} as { key?: "a" },
+        children: [
+          page("b", { staticData: {} as { key?: "b" } }),
+          page("c", { staticData: { key: "c" } as { key: "c" } }),
+        ],
+      })
+    );
+    expectTypeOf(routes.getStaticData("/b")).toEqualTypeOf<{
+      key?: "a" | "b";
+    }>();
+    expectTypeOf(routes.getStaticData("/c")).toEqualTypeOf<{ key: "c" }>();
+  });
+
+  it("Should merge every member of a union", () => {
+    const routes = new Routes(
+      page("", {
+        staticData: { private: true },
+        children: [
+          page("a", {
+            staticData: { private: false } as
+              | { private: false }
+              | { reason: string },
+          }),
+        ],
+      })
+    );
+    const data = routes.getStaticData("/a");
+    expect(data.private).toBe(false);
+    expectTypeOf(data.private).toEqualTypeOf<boolean>();
+  });
+
+  it("Should not allow changing the cached data", () => {
+    const data = staticDataRouter.getStaticData("/(account)/billing");
+    expect(() => {
+      data.private = false;
+    }).toThrow(TypeError);
+  });
+
+  it("Should not override with undefined", () => {
+    const routes = new Routes(
+      page("", {
+        staticData: { private: true } as Privacy,
+        children: [
+          page("a", {
+            staticData: {
+              private: undefined,
+            } as { private: boolean | undefined },
+          }),
+        ],
+      })
+    );
+    expect(routes.getStaticData("/a")).toEqual({ private: true });
+  });
+
+  it("Should not inherit page data", () => {
+    expect(staticDataRouter.getStaticData("/")).toEqual({ title: "Home" });
+    expect(staticDataRouter.getStaticData("/about")).toEqual({});
+    expect(staticDataRouter.getStaticData("/(account)/orders")).toEqual({
+      private: true,
+      reason: "account",
+      section: "orders",
+      title: 1,
+    });
+
+    const child = staticDataRouter.getStaticData("/(account)/orders/new");
+    expect(child).toEqual({
+      private: true,
+      reason: "account",
+      section: "orders",
+    });
+    expectTypeOf(child).not.toHaveProperty("title");
+    expectTypeOf(child.section).toEqualTypeOf<"orders">();
+  });
+
+  it("Should reserve layout and page", () => {
+    // @ts-expect-error -- not objects
+    page("a", { staticData: { layout: "wide", page: "home" } });
+    // @ts-expect-error -- both are required
+    page("a", { staticData: { page: { title: "a" } } });
+    // @ts-expect-error -- not objects
+    layout("a", { staticData: { layout: "wide" }, children: [] });
+    // @ts-expect-error -- not objects
+    group("(a)", { staticData: { page: "home" }, children: [] });
+  });
+
+  it("Should throw for unknown routes", () => {
+    expect(() =>
+      // @ts-expect-error -- not a route
+      staticDataRouter.getStaticData("/nope")
+    ).toThrow(RoutingNoMatchingRouteError);
+  });
+});
+
+describe("match", () => {
+  it.each([
+    ["/", "/"],
+    ["", "/"],
+    ["/about", "/about"],
+    ["/about/", "/about"],
+    // Groups are not part of the URL
+    ["/billing", "/(account)/billing"],
+    // Static wins from dynamic
+    ["/orders/new", "/(account)/orders/new"],
+    ["/orders/123", "/(account)/orders/[orderId]"],
+    ["/orders/123/tracking", "/(account)/orders/[orderId]/tracking"],
+    // Static wins from catch all, also when defined later
+    ["/docs/intro", "/docs/intro"],
+    ["/docs/a", "/docs/[...slug]"],
+    ["/docs/a/b", "/docs/[...slug]"],
+    ["/docs/intro/b", "/docs/[...slug]"],
+    ["/shop", "/shop/[[...filters]]"],
+    ["/shop/a/b", "/shop/[[...filters]]"],
+    // Encoded
+    ["/orders/a%2Fb", "/(account)/orders/[orderId]"],
+    ["/orders/%E0%A4%A", "/(account)/orders/[orderId]"],
+  ])("Should match %s to %s", (pathname, path) => {
+    expect(staticDataRouter.match(pathname)?.path).toBe(path);
+  });
+
+  it.each([
+    "/nope",
+    "/about/nope",
+    "/docs",
+    "/only-layout",
+    "/(account)/billing",
+    "/orders/123/nope",
+  ])("Should not match %s", (pathname) => {
+    expect(staticDataRouter.match(pathname)).toBeNull();
+  });
+
+  it("Should pick the most specific route across groups", () => {
+    const routes = new Routes(
+      page("", {
+        children: [
+          group("(a)", { children: [page("[slug]")] }),
+          group("(b)", {
+            children: [
+              page("static"),
+              layout("shared", { children: [page("b")] }),
+            ],
+          }),
+          group("(c)", {
+            children: [layout("shared", { children: [page("c")] })],
+          }),
+        ],
+      })
+    );
+    expect(routes.match("/static")?.path).toBe("/(b)/static");
+    expect(routes.match("/other")?.path).toBe("/(a)/[slug]");
+    expect(routes.match("/shared/b")?.path).toBe("/(b)/shared/b");
+    expect(routes.match("/shared/c")?.path).toBe("/(c)/shared/c");
+    // `shared` only has a layout, so this falls back to the dynamic page
+    expect(routes.match("/shared")?.path).toBe("/(a)/[slug]");
+  });
+
+  it("Should compare routes below the same segment in different groups", () => {
+    const routes = new Routes(
+      page("", {
+        children: [
+          group("(a)", {
+            children: [
+              layout("shop", {
+                children: [page("[id]", { staticData: { private: false } })],
+              }),
+              layout("[team]", { children: [page("[...rest]")] }),
+            ],
+          }),
+          group("(b)", {
+            children: [
+              layout("shop", {
+                children: [page("new", { staticData: { private: true } })],
+              }),
+              layout("[team]", { children: [page("settings")] }),
+            ],
+          }),
+        ],
+      })
+    );
+    expect(routes.match("/shop/new")).toEqual({
+      path: "/(b)/shop/new",
+      staticData: { private: true },
+    });
+    expect(routes.match("/shop/1")?.path).toBe("/(a)/shop/[id]");
+    expect(routes.match("/x/settings")?.path).toBe("/(b)/[team]/settings");
+    expect(routes.match("/x/other")?.path).toBe("/(a)/[team]/[...rest]");
+  });
+
+  it("Should match a page in a group below a catch all", () => {
+    const routes = new Routes(
+      page("", {
+        children: [
+          layout("a", {
+            children: [layout("[...slug]", { children: [page("(x)")] })],
+          }),
+          layout("b", {
+            children: [layout("[[...slug]]", { children: [page("(x)")] })],
+          }),
+        ],
+      })
+    );
+    expect(routes.match("/a/1/2")?.path).toBe("/a/[...slug]/(x)");
+    expect(routes.match("/a")).toBeNull();
+    expect(routes.match("/b/1/2")?.path).toBe("/b/[[...slug]]/(x)");
+    expect(routes.match("/b")?.path).toBe("/b/[[...slug]]/(x)");
+  });
+
+  it("Should match the index page of a group", () => {
+    const routes = new Routes(
+      layout("", { children: [page("(home)", { children: [page("a")] })] })
+    );
+    expect(routes.match("/")?.path).toBe("/(home)");
+    expect(routes.match("/a")?.path).toBe("/(home)/a");
+  });
+
+  it("Should return inherited static data", () => {
+    const data = staticDataRouter.match("/orders/123")?.staticData;
+    expect(data).toEqual({
+      private: true,
+      reason: "account",
+      section: "orders",
+    });
+    expectTypeOf(data!.private).toEqualTypeOf<boolean | undefined>();
+    expectTypeOf(data!.section).toEqualTypeOf<"orders" | "docs" | undefined>();
+    expectTypeOf(data!.title).toEqualTypeOf<"Home" | 1 | undefined>();
+    // @ts-expect-error -- not defined on any route
+    data!.nope;
+  });
+
+  it("Should not allow useMatch on the server", () => {
+    expect(() => staticDataRouter.useMatch()).toThrow(RoutingInternalDefectError);
+  });
+});
 
 describe("Groups in href", () => {
   const router = new Routes(

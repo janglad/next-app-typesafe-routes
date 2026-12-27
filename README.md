@@ -80,3 +80,57 @@ const [query, setQuery] = routes.useLayoutQuery("/(auth)");
 const selectedLayoutSegment = routes.useSelectedLayoutSegment("/(auth)");
 // "sign-in" | "sign-up"
 ```
+
+## Static data
+
+Attach static metadata to a route with `staticData`. Like `query`, it is inherited by children; a child overrides individual keys (setting a key to `undefined` keeps the value of the parent).
+
+```tsx
+type Privacy = { private: boolean; reason?: string };
+
+const routes = new Routes(
+  page("", {
+    children: [
+      group("(account)", {
+        // Inferred as literals, use `as` to widen the type
+        staticData: { private: true } as Privacy,
+        children: [
+          page("billing"), // inherits private: true
+          page("help", { staticData: { private: false } as Privacy }),
+          page("orders", {
+            // Pass both keys to control what is inherited (`layout` and `page` are reserved)
+            staticData: {
+              layout: {}, // /orders and all children
+              page: { title: "Orders" }, // only /orders
+            },
+            children: [page("[orderId]")],
+          }),
+        ],
+      }),
+    ],
+  })
+);
+
+routes.getStaticData("/(account)/billing"); // Privacy
+
+// From an actual pathname. Works on the server, client and outside of React.
+routes.match("/orders/123");
+// { path: "/(account)/orders/[orderId]", staticData: { private: true } }, or null if no page matches
+
+// Only available in client components
+const match = routes.useMatch();
+```
+
+For example, to not send events from private pages to PostHog:
+
+```ts
+posthog.init(key, {
+  before_send: (event) => {
+    const match = routes.match(window.location.pathname);
+    // Treat unknown pages as private
+    return !match || match.staticData.private ? null : event;
+  },
+});
+```
+
+`match` uses the pathname as is: it does not know about rewrites, and a `basePath` has to be removed first. Parallel and intercepting routes are not supported.
