@@ -36,7 +36,7 @@
   "packageManager": "pnpm@10.12.4",
   "devDependencies": {
     "@ark/attest": "^0.48.2",
-    "@changesets/cli": "^2.29.5",
+    "@changesets/cli": "^2.31.1",
     "@types/react": "^19.1.9",
     "@types/react-dom": "^19.1.7",
     "next": "^15.4.6",
