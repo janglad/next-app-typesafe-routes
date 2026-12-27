@@ -771,3 +771,35 @@ describe("match", () => {
     expect(() => staticDataRouter.useMatch()).toThrow(RoutingInternalDefectError);
   });
 });
+
+describe("Groups in href", () => {
+  const router = new Routes(
+    page("", {
+      children: [
+        group("(my-group)", {
+          children: [
+            page("sign-in"),
+            group("(nested.group)", { children: [page("sign-up")] }),
+          ],
+        }),
+        page("items", { children: [page("[itemId]"), page("[...rest]")] }),
+      ],
+    })
+  );
+
+  it("Should strip groups with any name", () => {
+    expect(router.href("/(my-group)/sign-in", {}, {})).toEqual("/sign-in");
+    expect(
+      router.href("/(my-group)/(nested.group)/sign-up", {}, {})
+    ).toEqual("/sign-up");
+  });
+
+  it("Should not strip param values that look like a group", () => {
+    expect(router.href("/items/[itemId]", { itemId: "(foo)" }, {})).toEqual(
+      "/items/(foo)"
+    );
+    expect(
+      router.href("/items/[...rest]", { rest: ["a", "(foo)"] }, {})
+    ).toEqual("/items/a/(foo)");
+  });
+});

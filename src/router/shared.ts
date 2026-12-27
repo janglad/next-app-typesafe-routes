@@ -944,7 +944,10 @@ export abstract class Routes<
   }
 
   static ["~stripGroups"](path: string) {
-    return path.replace(/\/?\(\w+\)/g, "");
+    return path
+      .split("/")
+      .filter((segment) => !(segment.startsWith("(") && segment.endsWith(")")))
+      .join("/");
   }
   static ["~getDynamicRouteKey"](path: string) {
     if (path.startsWith("[[...") && path.endsWith("]]")) {
@@ -1183,14 +1186,14 @@ export abstract class Routes<
       }
     }
 
+    // Strip groups first, as param values can also look like a group
     const urlWithParams = Routes["~fillInPathParams"](
-      path,
+      Routes["~stripGroups"](path),
       parsedNonEncodedParams
     );
-    const urlWithParamsWithoutGroups = Routes["~stripGroups"](urlWithParams);
     const serializer = createSerializer(schemaRes.data.schema.query.page);
     const queryString = serializer(query as any);
-    const url = `${urlWithParamsWithoutGroups}${queryString}`;
+    const url = `${urlWithParams}${queryString}`;
 
     return {
       ok: true,
