@@ -1,5 +1,12 @@
 # next-app-typesafe-routes
 
+## 0.0.10
+
+### Patch Changes
+
+- aa48dac: Fix `href` not removing groups with characters such as `-` in their name, and removing param values that look like a group
+- 34fb5a8: Add `staticData` to attach (inherited) metadata to routes, read it with `getStaticData`. Add `match` and `useMatch` to find the route for an actual pathname
+
 ## 0.0.9
 
 ### Patch Changes
