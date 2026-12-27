@@ -112,4 +112,25 @@ const routes = new Routes(
 );
 
 routes.getStaticData("/(account)/billing"); // Privacy
+
+// From an actual pathname. Works on the server, client and outside of React.
+routes.match("/orders/123");
+// { path: "/(account)/orders/[orderId]", staticData: { private: true } }, or null if no page matches
+
+// Only available in client components
+const match = routes.useMatch();
 ```
+
+For example, to not send events from private pages to PostHog:
+
+```ts
+posthog.init(key, {
+  before_send: (event) => {
+    const match = routes.match(window.location.pathname);
+    // Treat unknown pages as private
+    return !match || match.staticData.private ? null : event;
+  },
+});
+```
+
+`match` uses the pathname as is: it does not know about rewrites, and a `basePath` has to be removed first. Parallel and intercepting routes are not supported.

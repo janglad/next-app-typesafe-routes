@@ -9,6 +9,7 @@ import {
   type Prettify,
   type RouteAtPath,
   type RouteBase,
+  type RouteMatch,
   type RouteParamsOutput,
   type RouteRepresentation,
   type RouteType,
@@ -54,6 +55,10 @@ export class Routes<
     _path: LazyAllPaths<[Routes], Path> & string
   ): LayoutSegments<RouteAtPath<Path, Routes, RouteType>["children"]> {
     forbiddenOnServer("useSelectedLayoutSegments");
+  }
+
+  useMatch(): RouteMatch<Routes> | null {
+    forbiddenOnServer("useMatch");
   }
 
   useParams<const Path extends string>(

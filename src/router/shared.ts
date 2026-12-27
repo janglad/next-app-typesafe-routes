@@ -479,6 +479,31 @@ type _GetStaticData<
   ? MergeStaticData<MergeStaticData<Inherited, Layout>, Page>
   : never;
 
+type StaticDataInTree<Route> = Route extends RouteBase
+  ?
+      | Route["staticData"]["layout" | "page"]
+      | (Route["children"] extends readonly RouteBase[]
+          ? StaticDataInTree<Route["children"][number]>
+          : never)
+  : never;
+
+type KeyOfUnion<T> = T extends unknown ? keyof T : never;
+type ValueOfUnion<T, K> = T extends unknown
+  ? K extends keyof T
+    ? T[K]
+    : never
+  : never;
+type PartialUnion<T> = {
+  readonly [K in KeyOfUnion<T>]?: ValueOfUnion<T, K>;
+};
+
+export interface RouteMatch<in out RootRoute extends RouteBase> {
+  /** Path of the matched page as defined in the routes, e.g. `/(shop)/items/[itemId]`. */
+  readonly path: string;
+  /** Includes inherited data. Any key in the tree may or may not be set on the matched page. */
+  readonly staticData: PartialUnion<StaticDataInTree<RootRoute>>;
+}
+
 export type RouteAtPath<
   Path extends string,
   Route extends RouteBase,
@@ -686,6 +711,89 @@ export type GetRouteSchemaReturn<
       readonly data?: undefined;
       readonly error: RoutingNoMatchingRouteError;
     };
+
+type SegmentKind =
+  | "group"
+  | "static"
+  | "param"
+  | "catchAll"
+  | "optionalCatchAll";
+
+const getSegmentKind = (path: string): SegmentKind => {
+  if (path.startsWith("(") && path.endsWith(")")) return "group";
+  if (path.startsWith("[[...")) return "optionalCatchAll";
+  if (path.startsWith("[...")) return "catchAll";
+  if (path.startsWith("[")) return "param";
+  return "static";
+};
+
+const decodeSegment = (segment: string) => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+};
+
+interface RouteCandidate {
+  readonly route: RouteBase;
+  readonly path: string;
+}
+
+const getChildren = ({ route, path }: RouteCandidate): RouteCandidate[] => {
+  if (route.children === undefined) return [];
+
+  return route.children.map((child) => ({
+    route: child,
+    path: `${path}/${child.path}`,
+  }));
+};
+
+/** The route and all groups directly inside of it, which share the same URL. */
+const withGroups = (candidate: RouteCandidate): RouteCandidate[] => [
+  candidate,
+  ...getChildren(candidate)
+    .filter(({ route }) => getSegmentKind(route.path) === "group")
+    .flatMap(withGroups),
+];
+
+/**
+ * Path of the page (as defined in the routes) that matches the URL segments.
+ * Takes all routes that share the current URL, as the same segment can be
+ * defined in multiple groups. Same precedence as Next:
+ * static > [param] > [...param] > [[...param]]
+ */
+const findPagePath = (
+  current: readonly RouteCandidate[],
+  segments: readonly string[]
+): string | undefined => {
+  if (current.length === 0) return undefined;
+
+  const candidates = current.flatMap(withGroups);
+  const children = candidates.flatMap(getChildren);
+  const ofKind = (kind: SegmentKind) =>
+    children.filter(({ route }) => getSegmentKind(route.path) === kind);
+
+  const [segment, ...rest] = segments;
+
+  if (segment === undefined) {
+    return (
+      candidates.find(({ route }) => route.type === "page")?.path ??
+      findPagePath(ofKind("optionalCatchAll"), [])
+    );
+  }
+
+  return (
+    findPagePath(
+      ofKind("static").filter(({ route }) => route.path === segment),
+      rest
+    ) ??
+    findPagePath(ofKind("param"), rest) ??
+    // Catch all segments consume the rest of the URL
+    findPagePath(ofKind("catchAll"), []) ??
+    findPagePath(ofKind("optionalCatchAll"), [])
+  );
+};
 
 const assignDefined = (
   target: Record<string, unknown>,
@@ -974,6 +1082,36 @@ export abstract class Routes<
       throw res.error;
     }
     return res.data.staticData as GetStaticData<Path, RootRoute>;
+  }
+
+  /**
+   * Finds the page for an actual pathname, e.g. `/items/123` matches `/items/[itemId]`.
+   * Does not run param schemas. Rewrites are not taken into account and a
+   * `basePath` has to be removed first. Parallel and intercepting routes are not
+   * supported.
+   *
+   * @param pathname without query string or hash, e.g. `location.pathname`
+   * @returns `null` if no page matches
+   */
+  match(pathname: string): RouteMatch<RootRoute> | null {
+    const segments = pathname
+      .split("/")
+      .filter((segment) => segment !== "")
+      .map(decodeSegment);
+    const pagePath = findPagePath(
+      [{ route: this["~routes"], path: "" }],
+      segments
+    );
+    if (pagePath === undefined) {
+      return null;
+    }
+    const path = pagePath === "" ? "/" : pagePath;
+    return {
+      path,
+      staticData: this.getStaticData(
+        path as any
+      ) as RouteMatch<RootRoute>["staticData"],
+    };
   }
 
   /**
@@ -1278,6 +1416,9 @@ export abstract class Routes<
   abstract useSelectedLayoutSegments<const Path extends string>(
     path: LazyAllPaths<[RootRoute], Path> & string
   ): LayoutSegments<RouteAtPath<Path, RootRoute, RouteType>["children"]>;
+
+  /** {@link match} for the current pathname. */
+  abstract useMatch(): RouteMatch<RootRoute> | null;
 
   /** Note this does no runtime validation. */
   abstract useParams<const Path extends string>(

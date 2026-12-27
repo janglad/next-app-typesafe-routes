@@ -7,6 +7,7 @@ import {
   type Prettify,
   type RouteAtPath,
   type RouteBase,
+  type RouteMatch,
   type RouteParamsOutput,
   type RouteRepresentation,
   type RouteType,
@@ -16,6 +17,7 @@ import {
   useSelectedLayoutSegment as useSelectedLayoutSegmentBase,
   useSelectedLayoutSegments as useSelectedLayoutSegmentsBase,
   useParams as useParamsBase,
+  usePathname as usePathnameBase,
 } from "next/navigation.js";
 import {
   useQueryStates,
@@ -74,6 +76,10 @@ export class Routes<
     const useSelectedLayoutSegments =
       useSelectedLayoutSegmentsBase(parallelRouteKey);
     return useSelectedLayoutSegments as any;
+  }
+
+  useMatch(): RouteMatch<Routes> | null {
+    return this.match(usePathnameBase());
   }
 
   useParams<const Path extends string>(
