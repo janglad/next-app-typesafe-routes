@@ -2,7 +2,7 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { parseAsString, type ParserBuilder } from "nuqs";
 import { describe, expectTypeOf, it } from "vitest";
 import z from "zod";
-import { page, Routes, type GetRouteSchema } from "./router/client.js";
+import { layout, page, Routes, type GetRouteSchema } from "./router/client.js";
 
 const BrandedString = z.string().brand("BrandedString");
 // Needed to get __exact__ type match. This is what it turns into due to StandardSchemaV1 I think?
@@ -187,5 +187,13 @@ describe("href arguments", () => {
     router.hrefSafe("/staticNoChildrenWithPLQuery", {}, { other: "abc" });
     // @ts-expect-error -- wrong query type
     router.href("/staticNoChildrenWithPLQuery", {}, { pageParam: 123 });
+  });
+
+  it("rejects a root layout without a page", () => {
+    const layoutRoot = new Routes(layout("", { children: [page("child")] }));
+    // @ts-expect-error -- no page at the root
+    layoutRoot.href("/");
+    // @ts-expect-error -- no page at the root
+    layoutRoot.hrefSafe("/");
   });
 });

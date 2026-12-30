@@ -682,7 +682,13 @@ export class RoutingInternalDefectError extends TaggedError {
 }
 
 // Check each possible path so a static route cannot make dynamic params optional.
-type AcceptsEmpty<T> = T extends unknown ? ({} extends T ? true : false) : never;
+type AcceptsEmpty<T> = [T] extends [never]
+  ? false // No matching page, e.g. a root layout without a page.
+  : T extends unknown
+  ? {} extends T
+    ? true
+    : false
+  : never;
 
 type HrefArgs<Params, Query> = AcceptsEmpty<Params> extends true
   ? [params?: Params, query?: Query]
