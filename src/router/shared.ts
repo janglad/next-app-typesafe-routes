@@ -944,10 +944,11 @@ export abstract class Routes<
   }
 
   static ["~stripGroups"](path: string) {
-    return path
+    const pathname = path
       .split("/")
       .filter((segment) => !(segment.startsWith("(") && segment.endsWith(")")))
       .join("/");
+    return pathname || "/";
   }
   static ["~getDynamicRouteKey"](path: string) {
     if (path.startsWith("[[...") && path.endsWith("]]")) {
