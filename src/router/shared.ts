@@ -681,18 +681,21 @@ export class RoutingInternalDefectError extends TaggedError {
   }
 }
 
-// Check each possible path so a static route cannot make dynamic params optional.
-type AcceptsEmpty<T> = [T] extends [never]
-  ? false // No matching page, e.g. a root layout without a page.
-  : T extends unknown
-  ? {} extends T
-    ? true
-    : false
+// A caller must supply params that work for every possible path. Static
+// routes consume no keys, so exclude their strict empty map from the intersection.
+type IntersectParams<T> = (
+  T extends unknown ? (params: string extends keyof T ? {} : T) => void : never
+) extends (params: infer Params) => void
+  ? Params
   : never;
 
-type HrefArgs<Params, Query> = AcceptsEmpty<Params> extends true
-  ? [params?: Params, query?: Query]
-  : [params: Params, query?: Query];
+// Only static pages have a string index signature (Record<string, never>).
+// The empty object check also rejects never when the path has no page.
+type HrefArgs<Params, Query> = string extends keyof Params
+  ? {} extends Params
+    ? [params?: Params, query?: Query]
+    : never
+  : [params: IntersectParams<GetParamMapInput<Params>>, query?: Query];
 
 type HrefSafeReturn =
   | {
@@ -1145,7 +1148,7 @@ export abstract class Routes<
   >(
     path: LazyAllPaths<[RootRoute], Path, "page">,
     ...args: HrefArgs<
-      GetParamMapInput<RouteSchema["params"]>,
+      RouteSchema["params"],
       GetParserMapInput<RouteSchema["query"]["page"]>
     >
   ): HrefSafeReturn {
@@ -1225,7 +1228,7 @@ export abstract class Routes<
   >(
     path: LazyAllPaths<[RootRoute], Path, "page"> & string,
     ...args: HrefArgs<
-      GetParamMapInput<RouteSchema["params"]>,
+      RouteSchema["params"],
       GetParserMapInput<RouteSchema["query"]["page"]>
     >
   ): string {

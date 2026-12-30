@@ -797,6 +797,14 @@ describe("Groups in href", () => {
     })
   );
 
+  it("uses only the params for the selected path", () => {
+    const link = (path: "/items/[itemId]" | "/items/[...rest]") =>
+      router.href(path, { itemId: "123", rest: ["a", "b"] });
+
+    expect(link("/items/[itemId]")).toBe("/items/123");
+    expect(link("/items/[...rest]")).toBe("/items/a/b");
+  });
+
   it("Should return the root URL for a path made entirely of groups", () => {
     const routes = new Routes(
       layout("", {

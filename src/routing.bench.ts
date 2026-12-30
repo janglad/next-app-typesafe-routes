@@ -17,13 +17,13 @@ bench("simple route config", () => {
   page("", {
     children: [page("staticPage")],
   });
-}).types([26, "instantiations"]);
+}).types([30, "instantiations"]);
 
 bench("Simple route config with inferred params", () => {
   page("", {
     children: [page("[dynamicPage]")],
   });
-}).types([26, "instantiations"]);
+}).types([30, "instantiations"]);
 
 bench("Simple route config with query params", () => {
   page("", {
@@ -40,7 +40,7 @@ bench("Simple route config with query params", () => {
       }),
     ],
   });
-}).types([53, "instantiations"]);
+}).types([63, "instantiations"]);
 
 bench("Larger route config", () => {
   page("", {
@@ -88,11 +88,11 @@ bench("Larger route config", () => {
       }),
     ],
   });
-}).types([163, "instantiations"]);
+}).types([184, "instantiations"]);
 
 bench("Route root page", () => {
   new Routes(page("", { children: [page("hi")] })).hrefSafe("/", {}, {});
-}).types([987, "instantiations"]);
+}).types([1177, "instantiations"]);
 
 const dynamicRouteRouter = new Routes(
   layout("", {
@@ -125,7 +125,7 @@ bench("Route nested dynamic page", () => {
     },
     {}
   );
-}).types([1392, "instantiations"]);
+}).types([1442, "instantiations"]);
 
 const deeplyNestedRouter = new Routes(
   layout("", {
@@ -210,7 +210,7 @@ bench("Route deeply nested page", () => {
     },
     {}
   );
-}).types([2060, "instantiations"]);
+}).types([2049, "instantiations"]);
 
 const getAllPathsRoutes = page("", {
   children: [
@@ -276,7 +276,7 @@ bench("Get route schema", () => {
     "/staticLayout/[noValidationDynamicLayout]/[noValidationDynamicPage]/[toUpperCase]",
     typeof getRouteSchemaRoutes
   >;
-}).types([266, "instantiations"]);
+}).types([312, "instantiations"]);
 
 bench("Get route", () => {
   const val = {} as RouteAtPath<
@@ -290,11 +290,11 @@ type test = LayoutSegments<[]>;
 
 bench("Get layout segments", () => {
   const val = {} as LayoutSegments<[typeof getRouteSchemaRoutes]>;
-}).types([796, "instantiations"]);
+}).types([803, "instantiations"]);
 
 bench("Large layout segments", () => {
   const val = {} as LayoutSegments<[typeof largeRoutes]>;
-}).types([70742, "instantiations"]);
+}).types([71965, "instantiations"]);
 
 const routes = page("", {
   children: [page("staticPage"), page("[dynamicPage]")],
@@ -307,3 +307,25 @@ const get = <const T extends string>(
 };
 
 type Get<T extends string> = LazyAllPaths<[typeof routes], T>;
+
+const hrefRouter = new Routes(
+  page("", {
+    children: [
+      page("users", { children: [page("[userId]")] }),
+      page("posts", { children: [page("[postId]")] }),
+    ],
+  })
+);
+
+bench("Static href without arguments", () => {
+  hrefRouter.href("/");
+}).types([1194, "instantiations"]);
+
+bench("Dynamic href without query", () => {
+  hrefRouter.href("/users/[userId]", { userId: "123" });
+}).types([1461, "instantiations"]);
+
+bench("Union href with distinct params", () => {
+  const path = Math.random() ? "/users/[userId]" : "/posts/[postId]";
+  hrefRouter.href(path, { userId: "123", postId: "456" }, {});
+}).types([2089, "instantiations"]);
