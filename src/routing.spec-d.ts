@@ -197,3 +197,36 @@ describe("href arguments", () => {
     layoutRoot.hrefSafe("/");
   });
 });
+
+describe("union route params", () => {
+  const router = new Routes(
+    page("", {
+      children: [
+        page("users", { children: [page("[userId]")] }),
+        page("posts", { children: [page("[postId]")] }),
+        page("about"),
+      ],
+    })
+  );
+
+  it("requires params for every possible path until narrowed", () => {
+    const path = Math.random() ? "/users/[userId]" : "/posts/[postId]";
+    // @ts-expect-error -- both paths require params
+    router.href(path);
+    // @ts-expect-error -- postId could be required
+    router.hrefSafe(path, { userId: "123" }, {});
+    // @ts-expect-error -- userId could be required
+    router.href(path, { postId: "456" });
+    router.href(path, { userId: "123", postId: "456" });
+    if (path === "/users/[userId]") {
+      router.href(path, { userId: "123" });
+    }
+  });
+
+  it("requires dynamic params even when another path is static", () => {
+    const path = Math.random() ? "/about" : "/users/[userId]";
+    // @ts-expect-error -- the users page needs userId
+    router.href(path, {});
+    router.href(path, { userId: "123" });
+  });
+});

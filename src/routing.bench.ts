@@ -307,3 +307,25 @@ const get = <const T extends string>(
 };
 
 type Get<T extends string> = LazyAllPaths<[typeof routes], T>;
+
+const hrefRouter = new Routes(
+  page("", {
+    children: [
+      page("users", { children: [page("[userId]")] }),
+      page("posts", { children: [page("[postId]")] }),
+    ],
+  })
+);
+
+bench("Static href without arguments", () => {
+  hrefRouter.href("/");
+}).types([1194, "instantiations"]);
+
+bench("Dynamic href without query", () => {
+  hrefRouter.href("/users/[userId]", { userId: "123" });
+}).types([1461, "instantiations"]);
+
+bench("Union href with distinct params", () => {
+  const path = Math.random() ? "/users/[userId]" : "/posts/[postId]";
+  hrefRouter.href(path, { userId: "123", postId: "456" }, {});
+}).types([2089, "instantiations"]);
