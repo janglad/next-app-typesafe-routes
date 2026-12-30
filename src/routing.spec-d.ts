@@ -2,7 +2,7 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { parseAsString, type ParserBuilder } from "nuqs";
 import { describe, expectTypeOf, it } from "vitest";
 import z from "zod";
-import { page, type GetRouteSchema } from "./router/client.js";
+import { page, Routes, type GetRouteSchema } from "./router/client.js";
 
 const BrandedString = z.string().brand("BrandedString");
 // Needed to get __exact__ type match. This is what it turns into due to StandardSchemaV1 I think?
@@ -157,5 +157,35 @@ describe("routes", () => {
         };
       }>();
     });
+  });
+});
+
+describe("href arguments", () => {
+  const router = new Routes(routes);
+
+  it("keeps dynamic params required when query is omitted", () => {
+    // @ts-expect-error -- missing dynamic params
+    router.href("/[dynamicNoValidation]");
+    // @ts-expect-error -- missing catch-all params
+    router.hrefSafe("/[...catchAllNoValidation]");
+    // @ts-expect-error -- the key is required even when its value can be undefined
+    router.href("/[[...optionalCatchAllNoValidation]]");
+    // @ts-expect-error -- missing required key
+    router.hrefSafe("/[dynamicNoValidation]", {});
+    // @ts-expect-error -- wrong param type
+    router.href("/[dynamicNoValidation]", { dynamicNoValidation: 1 });
+    // @ts-expect-error -- one possible path requires params
+    router.href(Math.random() ? "/staticNoChildren" : "/[dynamicNoValidation]");
+  });
+
+  it("checks paths, params and query independently", () => {
+    // @ts-expect-error -- unknown page
+    router.href("/missing");
+    // @ts-expect-error -- query keys do not belong in params
+    router.href("/staticNoChildrenWithPLQuery", { pageParam: "abc" });
+    // @ts-expect-error -- unknown query key
+    router.hrefSafe("/staticNoChildrenWithPLQuery", {}, { other: "abc" });
+    // @ts-expect-error -- wrong query type
+    router.href("/staticNoChildrenWithPLQuery", {}, { pageParam: 123 });
   });
 });

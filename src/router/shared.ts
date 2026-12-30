@@ -681,6 +681,13 @@ export class RoutingInternalDefectError extends TaggedError {
   }
 }
 
+// Check each possible path so a static route cannot make dynamic params optional.
+type AcceptsEmpty<T> = T extends unknown ? ({} extends T ? true : false) : never;
+
+type HrefArgs<Params, Query> = AcceptsEmpty<Params> extends true
+  ? [params?: Params, query?: Query]
+  : [params: Params, query?: Query];
+
 type HrefSafeReturn =
   | {
       readonly ok: true;
@@ -1130,8 +1137,10 @@ export abstract class Routes<
     const RouteSchema extends GetRouteSchema<Path, RootRoute, "page">
   >(
     path: LazyAllPaths<[RootRoute], Path, "page">,
-    params: GetParamMapInput<RouteSchema["params"]>,
-    query: GetParserMapInput<RouteSchema["query"]["page"]>
+    ...args: HrefArgs<
+      GetParamMapInput<RouteSchema["params"]>,
+      GetParserMapInput<RouteSchema["query"]["page"]>
+    >
   ): HrefSafeReturn {
     const schemaRes = this["~getRouteSchema"](path as string);
     if (schemaRes.ok === false) {
@@ -1150,6 +1159,7 @@ export abstract class Routes<
       };
     }
 
+    const [params = {}, query = {}] = args;
     const parsedNonEncodedParams: Record<string, string> = {};
 
     for (const dynamicRouteKey of Object.keys(schemaRes.data.schema.params)) {
@@ -1207,10 +1217,12 @@ export abstract class Routes<
     const RouteSchema extends GetRouteSchema<Path, RootRoute, "page">
   >(
     path: LazyAllPaths<[RootRoute], Path, "page"> & string,
-    params: GetParamMapInput<RouteSchema["params"]>,
-    query: GetParserMapInput<RouteSchema["query"]["page"]>
+    ...args: HrefArgs<
+      GetParamMapInput<RouteSchema["params"]>,
+      GetParserMapInput<RouteSchema["query"]["page"]>
+    >
   ): string {
-    const res = this.hrefSafe(path as string, params, query);
+    const res = this.hrefSafe(path as string, ...args);
     if (res.ok) {
       return res.data;
     }

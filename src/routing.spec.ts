@@ -85,8 +85,18 @@ const routes = page("", {
 const router = new Routes(routes);
 
 describe("Router", () => {
+  it("Should omit empty query params even when parsers are configured", () => {
+    expect(router.href("/staticPageAndLayoutQuery")).toBe(
+      "/staticPageAndLayoutQuery"
+    );
+    expect(
+      router.hrefSafe("/staticPageAndLayoutQuery/[dynamicNoValidation]", {
+        dynamicNoValidation: "value",
+      }).data
+    ).toBe("/staticPageAndLayoutQuery/value");
+  });
   it("Should route the root page correctly", (args) => {
-    const res = router.hrefSafe("/", {}, {});
+    const res = router.hrefSafe("/");
     args.annotate(JSON.stringify(res, null, 2));
     expect(res.data).toEqual("/");
     expect(res.error).toBeUndefined();
@@ -788,14 +798,14 @@ describe("Groups in href", () => {
   );
 
   it("Should strip groups with any name", () => {
-    expect(router.href("/(my-group)/sign-in", {}, {})).toEqual("/sign-in");
+    expect(router.href("/(my-group)/sign-in")).toEqual("/sign-in");
     expect(
       router.href("/(my-group)/(nested.group)/sign-up", {}, {})
     ).toEqual("/sign-up");
   });
 
   it("Should not strip param values that look like a group", () => {
-    expect(router.href("/items/[itemId]", { itemId: "(foo)" }, {})).toEqual(
+    expect(router.href("/items/[itemId]", { itemId: "(foo)" })).toEqual(
       "/items/(foo)"
     );
     expect(

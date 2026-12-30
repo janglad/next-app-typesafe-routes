@@ -55,19 +55,24 @@ const routes = new Routes(
   })
 );
 
+// Omit trailing empty objects in href and hrefSafe.
+routes.href("/(auth)/sign-in");
+routes.hrefSafe("/orders/[orderId]", { orderId: "123" });
+
+// Keep the params position when passing a query.
 // /sign-in?email=test@test.com (with URI encoding)
 routes.href("/(auth)/sign-in", {}, { email: "test@test.com" });
 
 // Type error: not a valid route. Should be /sign-in
 routes.href("/(auth)/signIn", {}, { email: "test@test.com" });
 
-// throws validation error: missing param itemId
-routes.href("/items/[itemId]", {}, {});
+// Type error: missing param itemId
+routes.href("/items/[itemId]");
 
 // Runtime error: not a valid UUID
-routes.href("/items/[itemId]", { itemId: "123" }, {});
+routes.href("/items/[itemId]", { itemId: "123" });
 // All methods that can throw also have a safe version that returns a Result type
-routes.hrefSafe("/items/[itemId]", { itemId: "123" }, {});
+routes.hrefSafe("/items/[itemId]", { itemId: "123" });
 
 export default routes.implementPage("/(auth)/sign-in", async ({ parsed }) => {
   const { query } = await parsed;
