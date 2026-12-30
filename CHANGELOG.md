@@ -1,5 +1,13 @@
 # next-app-typesafe-routes
 
+## 0.0.11
+
+### Patch Changes
+
+- ffadbb2: Fix `href` and `hrefSafe` returning an empty pathname instead of `/` for pages whose paths consist entirely of route groups.
+- d4207a9: Allow trailing empty params and query objects to be omitted from `href` and `hrefSafe`.
+- fce7636: Require params for every possible path when calling `href` or `hrefSafe` with a union of routes. Narrow the path first to pass only that route's params.
+
 ## 0.0.10
 
 ### Patch Changes
