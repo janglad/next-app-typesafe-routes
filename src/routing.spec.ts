@@ -805,6 +805,19 @@ describe("Groups in href", () => {
     expect(link("/items/[...rest]")).toBe("/items/a/b");
   });
 
+  it("Should return the root URL for a path made entirely of groups", () => {
+    const routes = new Routes(
+      layout("", {
+        children: [
+          group("(root)", {
+            children: [group("(public)", { children: [page("(footer)")] })],
+          }),
+        ],
+      })
+    );
+    expect(routes.href("/(root)/(public)/(footer)", {}, {})).toBe("/");
+  });
+
   it("Should strip groups with any name", () => {
     expect(router.href("/(my-group)/sign-in")).toEqual("/sign-in");
     expect(
