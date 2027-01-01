@@ -86,6 +86,22 @@ const selectedLayoutSegment = routes.useSelectedLayoutSegment("/(auth)");
 // "sign-in" | "sign-up"
 ```
 
+## Href
+
+`href` and `hrefSafe` return an `Href`: a string that is always a path on this site. Use it to only accept checked paths.
+
+```ts
+import type { Href } from "next-app-typesafe-routes";
+
+const hardNavigate = (to: Href) => window.location.assign(to);
+
+hardNavigate(routes.href("/(auth)/sign-in"));
+// Type error: a plain string could be a URL on another site
+hardNavigate("//evil.com");
+```
+
+An `Href` works anywhere a `string` does. An empty string is not a valid param: `href` throws and `hrefSafe` returns an error. With Next's `typedRoutes` on, cast it like any other string: `routes.href("/") as Route`.
+
 ## Static data
 
 Attach static metadata to a route with `staticData`. Like `query`, it is inherited by children; a child overrides individual keys (setting a key to `undefined` keeps the value of the parent).

@@ -697,10 +697,15 @@ type HrefArgs<Params, Query> = string extends keyof Params
     : never
   : [params: IntersectParams<GetParamMapInput<Params>>, query?: Query];
 
+declare const href: unique symbol;
+
+/** A path made by `routes.href()` or `routes.hrefSafe()`, so always on this site. */
+export type Href = string & { readonly [href]: true };
+
 type HrefSafeReturn =
   | {
       readonly ok: true;
-      readonly data: string;
+      readonly data: Href;
       readonly error?: undefined;
     }
   | {
@@ -1135,11 +1140,10 @@ export abstract class Routes<
   }
 
   /**
-
    * @returns a `{ok: true, data: D} | {ok: false, error: E}` union with
    * - data: an URL with each segment URL encoded
    * - error:
-   *   - {@link RoutingValidationError}: a provided param does not match the expected schema
+   *   - {@link RoutingValidationError}: a provided param does not match the expected schema, or is an empty string
    *   - {@link RoutingNoMatchingRouteError}: the path does not match any route, or the last segment does not match a page
    */
   hrefSafe<
@@ -1204,6 +1208,21 @@ export abstract class Routes<
         }
         parsedNonEncodedParams[dynamicRouteKey] = parseRes.value;
       }
+
+      const value: AnyParamValue = parsedNonEncodedParams[dynamicRouteKey];
+      if (value === "" || (Array.isArray(value) && value.includes(""))) {
+        return {
+          ok: false,
+          error: new RoutingValidationError({
+            expected: "a non-empty string",
+            actual: params[dynamicRouteKey as keyof typeof params],
+            path: path,
+            issues: [
+              { message: "Expected a non-empty string", path: [dynamicRouteKey] },
+            ],
+          }),
+        };
+      }
     }
 
     // Strip groups first, as param values can also look like a group
@@ -1211,9 +1230,16 @@ export abstract class Routes<
       Routes["~stripGroups"](path),
       parsedNonEncodedParams
     );
+    // Browsers read a leading `//` or `/\` as another site, and ignore tabs and newlines
+    if (/^\/[\t\n\r]*[\\/]/.test(urlWithParams)) {
+      throw new RoutingInternalDefectError({
+        message: `${path} results in a URL on another site: ${urlWithParams}`,
+        metaData: { params: parsedNonEncodedParams, path },
+      });
+    }
     const serializer = createSerializer(schemaRes.data.schema.query.page);
     const queryString = serializer(query as any);
-    const url = `${urlWithParams}${queryString}`;
+    const url = `${urlWithParams}${queryString}` as Href;
 
     return {
       ok: true,
@@ -1221,7 +1247,7 @@ export abstract class Routes<
     };
   }
 
-  /** Like {@link hrefSafe} but throws if the route is not found. */
+  /** Like {@link hrefSafe} but throws the error. */
   href<
     const Path extends string,
     const RouteSchema extends GetRouteSchema<Path, RootRoute, "page">
@@ -1231,7 +1257,7 @@ export abstract class Routes<
       RouteSchema["params"],
       GetParserMapInput<RouteSchema["query"]["page"]>
     >
-  ): string {
+  ): Href {
     const res = this.hrefSafe(path as string, ...args);
     if (res.ok) {
       return res.data;
