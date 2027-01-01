@@ -1,5 +1,12 @@
 # next-app-typesafe-routes
 
+## 0.0.12
+
+### Patch Changes
+
+- b7e1545: Fix `href` returning a URL on another site (`//evil.com`) when a param is an empty string. Empty strings in params, including inside catch-alls, now give a `RoutingValidationError`.
+- 9df303f: Return the new `Href` type from `href` and `hrefSafe`: a string that is always a path on this site. A plain `string` is not assignable to it.
+
 ## 0.0.11
 
 ### Patch Changes
