@@ -847,6 +847,7 @@ describe("Empty params in href", () => {
         }),
         page("[[...optional]]", { children: [page("[b]")] }),
         page("\\evil.com"),
+        page("\t", { children: [page("[b]")] }),
       ],
     })
   );
@@ -895,6 +896,9 @@ describe("Empty params in href", () => {
       router.href("/[[...optional]]/[b]", { optional: [], b: "evil.com" })
     ).toThrow(RoutingInternalDefectError);
     expect(() => router.href("/\\evil.com")).toThrow(
+      RoutingInternalDefectError
+    );
+    expect(() => router.href("/\t/[b]", { b: "evil.com" })).toThrow(
       RoutingInternalDefectError
     );
   });

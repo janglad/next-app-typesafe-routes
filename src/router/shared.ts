@@ -1230,8 +1230,8 @@ export abstract class Routes<
       Routes["~stripGroups"](path),
       parsedNonEncodedParams
     );
-    // Browsers read a leading `//` or `/\` as another site
-    if (/^\/[\\/]/.test(urlWithParams)) {
+    // Browsers read a leading `//` or `/\` as another site, and ignore tabs and newlines
+    if (/^\/[\t\n\r]*[\\/]/.test(urlWithParams)) {
       throw new RoutingInternalDefectError({
         message: `${path} results in a URL on another site: ${urlWithParams}`,
         metaData: { params: parsedNonEncodedParams, path },
@@ -1247,7 +1247,7 @@ export abstract class Routes<
     };
   }
 
-  /** Like {@link hrefSafe} but throws if the route is not found. */
+  /** Like {@link hrefSafe} but throws the error. */
   href<
     const Path extends string,
     const RouteSchema extends GetRouteSchema<Path, RootRoute, "page">
