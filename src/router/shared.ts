@@ -697,10 +697,15 @@ type HrefArgs<Params, Query> = string extends keyof Params
     : never
   : [params: IntersectParams<GetParamMapInput<Params>>, query?: Query];
 
+declare const href: unique symbol;
+
+/** A path made by `routes.href()` or `routes.hrefSafe()`, so always on this site. */
+export type Href = string & { readonly [href]: true };
+
 type HrefSafeReturn =
   | {
       readonly ok: true;
-      readonly data: string;
+      readonly data: Href;
       readonly error?: undefined;
     }
   | {
@@ -1234,7 +1239,7 @@ export abstract class Routes<
     }
     const serializer = createSerializer(schemaRes.data.schema.query.page);
     const queryString = serializer(query as any);
-    const url = `${urlWithParams}${queryString}`;
+    const url = `${urlWithParams}${queryString}` as Href;
 
     return {
       ok: true,
@@ -1252,7 +1257,7 @@ export abstract class Routes<
       RouteSchema["params"],
       GetParserMapInput<RouteSchema["query"]["page"]>
     >
-  ): string {
+  ): Href {
     const res = this.hrefSafe(path as string, ...args);
     if (res.ok) {
       return res.data;

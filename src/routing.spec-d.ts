@@ -1,8 +1,17 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
+import type { LinkProps } from "next/link.js";
+import type { redirect, useRouter } from "next/navigation.js";
 import { parseAsString, type ParserBuilder } from "nuqs";
 import { describe, expectTypeOf, it } from "vitest";
 import z from "zod";
-import { layout, page, Routes, type GetRouteSchema } from "./router/client.js";
+import {
+  layout,
+  page,
+  Routes,
+  type GetRouteSchema,
+  type Href,
+} from "./router/client.js";
+import type { Href as ServerHref } from "./router/server.js";
 
 const BrandedString = z.string().brand("BrandedString");
 // Needed to get __exact__ type match. This is what it turns into due to StandardSchemaV1 I think?
@@ -228,5 +237,32 @@ describe("union route params", () => {
     // @ts-expect-error -- the users page needs userId
     router.href(path, {});
     router.href(path, { userId: "123" });
+  });
+});
+
+describe("Href", () => {
+  const router = new Routes(routes);
+
+  it("is returned by href and hrefSafe", () => {
+    expectTypeOf(router.href("/staticNoChildren")).toEqualTypeOf<Href>();
+    const res = router.hrefSafe("/staticNoChildren");
+    if (res.ok) {
+      expectTypeOf(res.data).toEqualTypeOf<Href>();
+    }
+    expectTypeOf<ServerHref>().toEqualTypeOf<Href>();
+  });
+
+  it("is usable as a string", () => {
+    expectTypeOf<Href>().toExtend<string>();
+    expectTypeOf<Href>().toExtend<LinkProps["href"]>();
+    expectTypeOf<Href>().toExtend<
+      Parameters<ReturnType<typeof useRouter>["push"]>[0]
+    >();
+    expectTypeOf<Href>().toExtend<Parameters<typeof redirect>[0]>();
+  });
+
+  it("does not accept other strings", () => {
+    expectTypeOf<string>().not.toExtend<Href>();
+    expectTypeOf<"/staticNoChildren">().not.toExtend<Href>();
   });
 });
