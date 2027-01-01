@@ -1135,11 +1135,10 @@ export abstract class Routes<
   }
 
   /**
-
    * @returns a `{ok: true, data: D} | {ok: false, error: E}` union with
    * - data: an URL with each segment URL encoded
    * - error:
-   *   - {@link RoutingValidationError}: a provided param does not match the expected schema
+   *   - {@link RoutingValidationError}: a provided param does not match the expected schema, or is an empty string
    *   - {@link RoutingNoMatchingRouteError}: the path does not match any route, or the last segment does not match a page
    */
   hrefSafe<
@@ -1204,6 +1203,21 @@ export abstract class Routes<
         }
         parsedNonEncodedParams[dynamicRouteKey] = parseRes.value;
       }
+
+      const value: AnyParamValue = parsedNonEncodedParams[dynamicRouteKey];
+      if (value === "" || (Array.isArray(value) && value.includes(""))) {
+        return {
+          ok: false,
+          error: new RoutingValidationError({
+            expected: "a non-empty string",
+            actual: params[dynamicRouteKey as keyof typeof params],
+            path: path,
+            issues: [
+              { message: "Expected a non-empty string", path: [dynamicRouteKey] },
+            ],
+          }),
+        };
+      }
     }
 
     // Strip groups first, as param values can also look like a group
@@ -1211,6 +1225,13 @@ export abstract class Routes<
       Routes["~stripGroups"](path),
       parsedNonEncodedParams
     );
+    // Browsers read a leading `//` or `/\` as another site
+    if (/^\/[\\/]/.test(urlWithParams)) {
+      throw new RoutingInternalDefectError({
+        message: `${path} results in a URL on another site: ${urlWithParams}`,
+        metaData: { params: parsedNonEncodedParams, path },
+      });
+    }
     const serializer = createSerializer(schemaRes.data.schema.query.page);
     const queryString = serializer(query as any);
     const url = `${urlWithParams}${queryString}`;

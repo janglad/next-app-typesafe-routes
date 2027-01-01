@@ -834,3 +834,68 @@ describe("Groups in href", () => {
     ).toEqual("/items/a/(foo)");
   });
 });
+
+describe("Empty params in href", () => {
+  const router = new Routes(
+    page("", {
+      children: [
+        page("[a]", { children: [page("[b]")] }),
+        page("docs", { children: [page("[[...path]]")] }),
+        page("files", { children: [page("[...path]")] }),
+        page("trimmed", {
+          children: [page("[id]", { params: z.string().trim() })],
+        }),
+        page("[[...optional]]", { children: [page("[b]")] }),
+        page("\\evil.com"),
+      ],
+    })
+  );
+
+  it.each([
+    ["a leading param", "/[a]/[b]", { a: "", b: "evil.com" }],
+    ["a trailing param", "/[a]/[b]", { a: "x", b: "" }],
+    ["a catch-all", "/files/[...path]", { path: [""] }],
+    ["part of a catch-all", "/files/[...path]", { path: ["a", "", "b"] }],
+    ["an optional catch-all", "/docs/[[...path]]", { path: [""] }],
+    [
+      "a leading optional catch-all",
+      "/[[...optional]]",
+      { optional: ["", "evil.com"] },
+    ],
+    ["a schema's output", "/trimmed/[id]", { id: " " }],
+  ])("rejects an empty string in %s", (_, path, params) => {
+    const res = router.hrefSafe(path as any, params as any);
+    expect(res.ok).toBe(false);
+    expect(res.error?._tag).toBe("RoutingValidationError");
+    expect(() => router.href(path as any, params as any)).toThrow(
+      "non-empty string"
+    );
+  });
+
+  it("keeps allowing an empty optional catch-all", () => {
+    expect(router.href("/docs/[[...path]]", { path: undefined })).toBe(
+      "/docs/"
+    );
+    expect(router.href("/docs/[[...path]]", { path: [] })).toBe("/docs/");
+    expect(router.href("/[[...optional]]", { optional: [] })).toBe("/");
+  });
+
+  it("encodes slashes and backslashes in params", () => {
+    expect(router.href("/[a]/[b]", { a: "/evil.com", b: "x" })).toBe(
+      "/%2Fevil.com/x"
+    );
+    expect(router.href("/[a]/[b]", { a: "\\evil.com", b: "x" })).toBe(
+      "/%5Cevil.com/x"
+    );
+  });
+
+  // Next does not support these routes, but they can be defined
+  it("never returns a URL on another site for unsupported routes", () => {
+    expect(() =>
+      router.href("/[[...optional]]/[b]", { optional: [], b: "evil.com" })
+    ).toThrow(RoutingInternalDefectError);
+    expect(() => router.href("/\\evil.com")).toThrow(
+      RoutingInternalDefectError
+    );
+  });
+});
